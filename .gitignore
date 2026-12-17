@@ -1,0 +1,14 @@
+# Build outputs
+dist/
+*.exe
+*.pdb
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local user config & secrets
+config.ini
+*.local
+.vscode/
+.vs/
