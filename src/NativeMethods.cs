@@ -228,9 +228,47 @@ namespace LitePin
         [DllImport("dwmapi.dll")]
         public static extern int DwmQueryThumbnailSourceSize(IntPtr hThumbnailId, out SIZE pSize);
 
-        // Window lookup & activation helpers for Live Pin
+        // Window lookup, Reparent (Crop & Lock), and Input Forwarding helpers for Live Pin
         public const uint GA_ROOT = 2;
+        public const int SW_SHOWNORMAL = 1;
+        public const int SW_SHOWMAXIMIZED = 3;
         public const int SW_RESTORE = 9;
+
+        public const int GWL_STYLE = -16;
+        public const int WS_CHILD = 0x40000000;
+        public const int WS_POPUP = unchecked((int)0x80000000);
+        public const int WS_CAPTION = 0x00C00000;
+        public const int WS_THICKFRAME = 0x00040000;
+        public const int WS_MAXIMIZE = 0x01000000;
+        public const uint SWP_NOZORDER = 0x0004;
+        public const uint SWP_FRAMECHANGED = 0x0020;
+
+        public const uint CWP_SKIPINVISIBLE = 0x0001;
+        public const uint CWP_SKIPDISABLED = 0x0002;
+        public const uint CWP_SKIPTRANSPARENT = 0x0004;
+
+        public const uint WM_MOUSEMOVE = 0x0200;
+        public const uint WM_LBUTTONDOWN = 0x0201;
+        public const uint WM_LBUTTONUP = 0x0202;
+        public const uint WM_RBUTTONDOWN = 0x0204;
+        public const uint WM_RBUTTONUP = 0x0205;
+        public const uint WM_MOUSEWHEEL = 0x020A;
+        public const uint WM_KEYDOWN = 0x0100;
+        public const uint WM_KEYUP = 0x0101;
+        public const uint WM_CHAR = 0x0102;
+        public const int MK_LBUTTON = 0x0001;
+        public const int MK_RBUTTON = 0x0002;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WINDOWPLACEMENT
+        {
+            public int length;
+            public int flags;
+            public int showCmd;
+            public POINT ptMinPosition;
+            public POINT ptMaxPosition;
+            public RECT rcNormalPosition;
+        }
 
         [DllImport("user32.dll")]
         public static extern IntPtr WindowFromPoint(POINT Point);
@@ -249,6 +287,78 @@ namespace LitePin
 
         [DllImport("user32.dll")]
         public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetParent(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
+
+        // Region clipping for "true interactive" live pin: the source window stays a top-level
+        // window (so native clicks/typing keep working) and is cropped with a window region.
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern IntPtr SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
+        [DllImport("user32.dll")]
+        public static extern int GetWindowRgn(IntPtr hWnd, IntPtr hRgn);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        public static extern IntPtr CreateRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
+
+        [DllImport("gdi32.dll")]
+        public static extern int CombineRgn(IntPtr hrgnDest, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int fnCombineMode);
+
+        public const int RGN_COPY = 5;
+
+        [DllImport("user32.dll")]
+        public static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr ChildWindowFromPointEx(IntPtr hwndParent, POINT pt, uint uFlags);
+
+        public static IntPtr MakeLParam(int loWord, int hiWord)
+        {
+            return new IntPtr((hiWord << 16) | (loWord & 0xFFFF));
+        }
+
+        /// <summary>
+        /// Walks child windows under a screen point inside rootHwnd to find the deepest target control
+        /// and its control-relative client coordinates for accurate PostMessage input forwarding.
+        /// </summary>
+        public static IntPtr ResolveDeepChildAtScreenPoint(IntPtr rootHwnd, int screenX, int screenY, out POINT clientPt)
+        {
+            IntPtr cur = rootHwnd;
+            for (int depth = 0; depth < 12; depth++)
+            {
+                POINT pt = new POINT { X = screenX, Y = screenY };
+                if (!ScreenToClient(cur, ref pt)) break;
+                IntPtr child = ChildWindowFromPointEx(cur, pt, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT);
+                if (child == IntPtr.Zero || child == cur)
+                {
+                    clientPt = pt;
+                    return cur;
+                }
+                cur = child;
+            }
+            clientPt = new POINT { X = screenX, Y = screenY };
+            ScreenToClient(cur, ref clientPt);
+            return cur;
+        }
 
         public static IntPtr FindTopLevelWindowAtPoint(int screenX, int screenY)
         {

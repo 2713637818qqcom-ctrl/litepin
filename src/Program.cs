@@ -23,6 +23,8 @@ namespace LitePin
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                AppDomain.CurrentDomain.ProcessExit += (s, e) => LivePinWindowForm.RestoreAllReparentedWindows();
+                Application.ApplicationExit += (s, e) => LivePinWindowForm.RestoreAllReparentedWindows();
                 Application.Run(new TrayAppContext());
             }
         }

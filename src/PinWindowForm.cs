@@ -21,6 +21,7 @@ namespace LitePin
         private readonly Bitmap _image;
         private readonly AppConfig _config;
         private readonly Action<Bitmap, Point> _onOpenTextWindowCallback;
+        private readonly Action<PinWindowForm, LivePinMode> _onConvertToLivePin;
         private readonly bool _showTextHintsInitially;
         private readonly bool _autoTranslateInitially;
 
@@ -60,6 +61,9 @@ namespace LitePin
         private ToolStripMenuItem _miCopyAllTranslation;
         private ToolStripMenuItem _miCopyAllText;
         private ToolStripMenuItem _miToggleGuides;
+        private ToolStripMenuItem _miLiveView;
+        private ToolStripMenuItem _miLiveForward;
+        private ToolStripMenuItem _miLiveInteractive;
 
         public PinWindowForm(
             Bitmap image,
@@ -67,12 +71,14 @@ namespace LitePin
             AppConfig config,
             Action<Bitmap, Point> onOpenTextWindowCallback,
             bool showTextHintsInitially = false,
-            bool autoTranslateInitially = false)
+            bool autoTranslateInitially = false,
+            Action<PinWindowForm, LivePinMode> onConvertToLivePin = null)
         {
             if (image == null) throw new ArgumentNullException("image");
             _image = image;
             _config = config;
             _onOpenTextWindowCallback = onOpenTextWindowCallback;
+            _onConvertToLivePin = onConvertToLivePin;
             _showTextHintsInitially = showTextHintsInitially;
             _autoTranslateInitially = autoTranslateInitially;
             _showAllTextGuides = showTextHintsInitially;
@@ -124,7 +130,11 @@ namespace LitePin
             MouseDoubleClick += OnMouseDoubleClickHandler;
             MouseWheel += OnMouseWheelHandler;
             KeyDown += OnKeyDownHandler;
-            Shown += (s, e) => RunBackgroundOcrAsync(null, _autoTranslateInitially);
+            Shown += (s, e) =>
+            {
+                CopyPinnedImageToClipboard();
+                RunBackgroundOcrAsync(null, _autoTranslateInitially);
+            };
         }
 
         protected override CreateParams CreateParams
@@ -408,6 +418,15 @@ namespace LitePin
 
             menu.Items.Add(new ToolStripMenuItem("复制当前图片", UiTheme.CreateMenuIcon("clipboard", UiTheme.TextPrimary), (s, e) => CopyImageToClipboard()) { ShortcutKeyDisplayString = "Ctrl+C" });
             menu.Items.Add(new ToolStripMenuItem("保存当前图片", UiTheme.CreateMenuIcon("save", UiTheme.TextPrimary), (s, e) => SaveImage()) { ShortcutKeyDisplayString = "Ctrl+S" });
+            if (_onConvertToLivePin != null)
+            {
+                _miLiveView = new ToolStripMenuItem("转为活体贴图 · 实时投影（后台刷新）", UiTheme.CreateMenuIcon("livepin", UiTheme.AccentTealHover), (s, e) => _onConvertToLivePin(this, LivePinMode.ThumbnailView));
+                _miLiveForward = new ToolStripMenuItem("转为活体贴图 · 后台交互转发（原窗口分开）", UiTheme.CreateMenuIcon("livepin", UiTheme.AccentBlueHover), (s, e) => _onConvertToLivePin(this, LivePinMode.ThumbnailForward));
+                _miLiveInteractive = new ToolStripMenuItem("转为活体贴图 · 真交互（可点击/打字）", UiTheme.CreateMenuIcon("livepin", UiTheme.AccentVioletHover), (s, e) => _onConvertToLivePin(this, LivePinMode.ReparentInteractive));
+                menu.Items.Add(_miLiveView);
+                menu.Items.Add(_miLiveForward);
+                menu.Items.Add(_miLiveInteractive);
+            }
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("恢复原始尺寸 (100%)", null, (s, e) => SetScale(1.0, PointToClient(Cursor.Position))) { ShortcutKeyDisplayString = "0" });
 
@@ -448,6 +467,10 @@ namespace LitePin
                 _miCopySelected.Visible = hasSel;
                 _miCopyAllText.Enabled = hasText;
                 _miToggleGuides.Checked = _showAllTextGuides;
+                bool canLive = _onConvertToLivePin != null;
+                if (_miLiveView != null) _miLiveView.Visible = canLive;
+                if (_miLiveForward != null) _miLiveForward.Visible = canLive;
+                if (_miLiveInteractive != null) _miLiveInteractive.Visible = canLive;
             };
 
             return menu;
@@ -877,6 +900,27 @@ namespace LitePin
                 ShowHud(_showTranslationOverlay ? "已复制译文图片到剪贴板" : "已复制图片到剪贴板");
             }
             catch { }
+        }
+
+        /// <summary>
+        /// Every newly pinned image is also placed on the clipboard automatically,
+        /// so an external clipboard popup can paste the freshly pinned content.
+        /// </summary>
+        private void CopyPinnedImageToClipboard()
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetImage(_image);
+                    return;
+                }
+                catch (System.Runtime.InteropServices.ExternalException)
+                {
+                    System.Threading.Thread.Sleep(40);
+                }
+                catch { return; }
+            }
         }
 
         private void SaveImage()

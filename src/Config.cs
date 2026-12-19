@@ -159,7 +159,6 @@ namespace LitePin
     {
         public HotkeyBinding HotkeyCapture { get; set; }
         public HotkeyBinding HotkeyCapturePin { get; set; }
-        public HotkeyBinding HotkeyLivePin { get; set; }
         public HotkeyBinding HotkeyLong { get; set; }
         public HotkeyBinding HotkeyOcr { get; set; }
         public HotkeyBinding HotkeyTranslate { get; set; }
@@ -212,7 +211,6 @@ namespace LitePin
             {
                 HotkeyCapture = new HotkeyBinding(0, Keys.F1);
                 HotkeyCapturePin = new HotkeyBinding(NativeMethods.MOD_CONTROL, Keys.D1);
-                HotkeyLivePin = new HotkeyBinding(NativeMethods.MOD_CONTROL, Keys.D2);
                 HotkeyLong = new HotkeyBinding(0, Keys.F2);
                 HotkeyPin = new HotkeyBinding(0, Keys.F3);
                 HotkeyOcr = new HotkeyBinding(0, Keys.F4);
@@ -222,7 +220,6 @@ namespace LitePin
             {
                 HotkeyCapture = new HotkeyBinding(NativeMethods.MOD_ALT, Keys.A);
                 HotkeyCapturePin = new HotkeyBinding(NativeMethods.MOD_CONTROL, Keys.D1);
-                HotkeyLivePin = new HotkeyBinding(NativeMethods.MOD_CONTROL, Keys.D2);
                 HotkeyLong = new HotkeyBinding(NativeMethods.MOD_ALT, Keys.L);
                 HotkeyOcr = new HotkeyBinding(NativeMethods.MOD_ALT, Keys.O);
                 HotkeyTranslate = new HotkeyBinding(NativeMethods.MOD_ALT, Keys.T);
@@ -262,11 +259,6 @@ namespace LitePin
                     else if (key.Equals("HotkeyCapturePin", StringComparison.OrdinalIgnoreCase))
                     {
                         cfg.HotkeyCapturePin = HotkeyBinding.Parse(val);
-                        hasExplicitHotkeys = true;
-                    }
-                    else if (key.Equals("HotkeyLivePin", StringComparison.OrdinalIgnoreCase))
-                    {
-                        cfg.HotkeyLivePin = HotkeyBinding.Parse(val);
                         hasExplicitHotkeys = true;
                     }
                     else if (key.Equals("HotkeyLong", StringComparison.OrdinalIgnoreCase))
@@ -360,7 +352,6 @@ namespace LitePin
                     "# LitePin Configuration",
                     "HotkeyCapture=" + HotkeyCapture.ToString(),
                     "HotkeyCapturePin=" + HotkeyCapturePin.ToString(),
-                    "HotkeyLivePin=" + HotkeyLivePin.ToString(),
                     "HotkeyLong=" + HotkeyLong.ToString(),
                     "HotkeyOcr=" + HotkeyOcr.ToString(),
                     "HotkeyTranslate=" + HotkeyTranslate.ToString(),

@@ -320,7 +320,6 @@ namespace LitePin
         // Hotkeys tab controls
         private KeycapRecorderBox _boxCapture;
         private KeycapRecorderBox _boxCapturePin;
-        private KeycapRecorderBox _boxLivePin;
         private KeycapRecorderBox _boxLong;
         private KeycapRecorderBox _boxOcr;
         private KeycapRecorderBox _boxTranslate;
@@ -589,19 +588,18 @@ namespace LitePin
             SettingsCardPanel card = new SettingsCardPanel
             {
                 Location = new Point(cardX, S(4)),
-                Size = new Size(cardW, rowH * 7),
-                DividerYs = new[] { rowH, rowH * 2, rowH * 3, rowH * 4, rowH * 5, rowH * 6 }
+                Size = new Size(cardW, rowH * 6),
+                DividerYs = new[] { rowH, rowH * 2, rowH * 3, rowH * 4, rowH * 5 }
             };
 
             _boxCapture = AddHotkeyRow(card, "区域截图", "框选后可标注、长截屏、划词或翻译", _config.HotkeyCapture, 0, rowH, cardW);
-            _boxCapturePin = AddHotkeyRow(card, "截图并自动贴图", "框选松开即置顶静态贴图", _config.HotkeyCapturePin, rowH, rowH, cardW);
-            _boxLivePin = AddHotkeyRow(card, "活体贴图 (实时)", "框选任意窗口局部生成 60FPS 实时浮窗", _config.HotkeyLivePin, rowH * 2, rowH, cardW);
-            _boxLong = AddHotkeyRow(card, "一键长截屏", "框选滚动区域立即开始拼接", _config.HotkeyLong, rowH * 3, rowH, cardW);
-            _boxOcr = AddHotkeyRow(card, "文字识别 (OCR)", "框选后直接在原图划词复制", _config.HotkeyOcr, rowH * 4, rowH, cardW);
-            _boxTranslate = AddHotkeyRow(card, "一键图片翻译", "框选后自动覆盖渲染译文", _config.HotkeyTranslate, rowH * 5, rowH, cardW);
-            _boxPin = AddHotkeyRow(card, "剪贴板贴图", "将剪贴板图片悬浮置顶", _config.HotkeyPin, rowH * 6, rowH, cardW);
+            _boxCapturePin = AddHotkeyRow(card, "截图并自动贴图", "框选松开即置顶贴图，右键可转为活体贴图", _config.HotkeyCapturePin, rowH, rowH, cardW);
+            _boxLong = AddHotkeyRow(card, "一键长截屏", "框选滚动区域立即开始拼接", _config.HotkeyLong, rowH * 2, rowH, cardW);
+            _boxOcr = AddHotkeyRow(card, "文字识别 (OCR)", "框选后直接在原图划词复制", _config.HotkeyOcr, rowH * 3, rowH, cardW);
+            _boxTranslate = AddHotkeyRow(card, "一键图片翻译", "框选后自动覆盖渲染译文", _config.HotkeyTranslate, rowH * 4, rowH, cardW);
+            _boxPin = AddHotkeyRow(card, "剪贴板贴图", "将剪贴板图片悬浮置顶", _config.HotkeyPin, rowH * 5, rowH, cardW);
 
-            _allHotkeyBoxes = new[] { _boxCapture, _boxCapturePin, _boxLivePin, _boxLong, _boxOcr, _boxTranslate, _boxPin };
+            _allHotkeyBoxes = new[] { _boxCapture, _boxCapturePin, _boxLong, _boxOcr, _boxTranslate, _boxPin };
             foreach (KeycapRecorderBox b in _allHotkeyBoxes)
             {
                 b.BindingChanged += (s, e) => ValidateHotkeyConflicts();
@@ -1057,7 +1055,6 @@ namespace LitePin
             tmp.ApplyPreset(preset);
             _boxCapture.Binding = tmp.HotkeyCapture;
             _boxCapturePin.Binding = tmp.HotkeyCapturePin;
-            _boxLivePin.Binding = tmp.HotkeyLivePin;
             _boxLong.Binding = tmp.HotkeyLong;
             _boxOcr.Binding = tmp.HotkeyOcr;
             _boxTranslate.Binding = tmp.HotkeyTranslate;
@@ -1140,7 +1137,6 @@ namespace LitePin
             // Apply all settings into _config
             _config.HotkeyCapture = _boxCapture.Binding;
             _config.HotkeyCapturePin = _boxCapturePin.Binding;
-            _config.HotkeyLivePin = _boxLivePin.Binding;
             _config.HotkeyLong = _boxLong.Binding;
             _config.HotkeyOcr = _boxOcr.Binding;
             _config.HotkeyTranslate = _boxTranslate.Binding;

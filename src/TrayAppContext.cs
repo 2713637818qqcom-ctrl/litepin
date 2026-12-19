@@ -49,7 +49,6 @@ namespace LitePin
         private const int HK_OCR = 1004;
         private const int HK_TRANSLATE = 1005;
         private const int HK_CAPTURE_PIN = 1006;
-        private const int HK_LIVE_PIN = 1007;
 
         private readonly AppConfig _config;
         private readonly HotkeyWindow _hotkeyWindow;
@@ -155,11 +154,7 @@ namespace LitePin
                         }
                         foreach (LivePinWindowForm lp in _livePinWindows)
                         {
-                            if (!lp.IsDisposed)
-                            {
-                                UiTheme.ApplyModernChrome(lp, smallRadius: true);
-                                lp.Invalidate();
-                            }
+                            if (!lp.IsDisposed) lp.RefreshTheme();
                         }
                     }
                 }
@@ -184,7 +179,6 @@ namespace LitePin
         {
             NativeMethods.UnregisterHotKey(_hotkeyWindow.Handle, HK_CAPTURE);
             NativeMethods.UnregisterHotKey(_hotkeyWindow.Handle, HK_CAPTURE_PIN);
-            NativeMethods.UnregisterHotKey(_hotkeyWindow.Handle, HK_LIVE_PIN);
             NativeMethods.UnregisterHotKey(_hotkeyWindow.Handle, HK_LONG);
             NativeMethods.UnregisterHotKey(_hotkeyWindow.Handle, HK_OCR);
             NativeMethods.UnregisterHotKey(_hotkeyWindow.Handle, HK_TRANSLATE);
@@ -210,7 +204,6 @@ namespace LitePin
             List<string> failed = new List<string>();
             RegisterBinding(HK_CAPTURE, _config.HotkeyCapture, "区域截图", failed);
             RegisterBinding(HK_CAPTURE_PIN, _config.HotkeyCapturePin, "截图并自动贴图", failed);
-            RegisterBinding(HK_LIVE_PIN, _config.HotkeyLivePin, "活体贴图", failed);
             RegisterBinding(HK_LONG, _config.HotkeyLong, "长截屏", failed);
             RegisterBinding(HK_OCR, _config.HotkeyOcr, "文字识别", failed);
             RegisterBinding(HK_TRANSLATE, _config.HotkeyTranslate, "图片翻译", failed);
@@ -218,7 +211,6 @@ namespace LitePin
 
             _menuCapture.ShortcutKeyDisplayString = _config.HotkeyCapture.ToString();
             _menuCapturePin.ShortcutKeyDisplayString = _config.HotkeyCapturePin.ToString();
-            _menuLivePin.ShortcutKeyDisplayString = _config.HotkeyLivePin.ToString();
             _menuLong.ShortcutKeyDisplayString = _config.HotkeyLong.ToString();
             _menuOcr.ShortcutKeyDisplayString = _config.HotkeyOcr.ToString();
             _menuTranslate.ShortcutKeyDisplayString = _config.HotkeyTranslate.ToString();
@@ -255,7 +247,6 @@ namespace LitePin
             if (_settingsOpen) return;
             if (id == HK_CAPTURE) BeginCapture(CaptureMode.Normal);
             else if (id == HK_CAPTURE_PIN) BeginCapture(CaptureMode.DirectPin);
-            else if (id == HK_LIVE_PIN) BeginCapture(CaptureMode.DirectLivePin);
             else if (id == HK_LONG) BeginCapture(CaptureMode.DirectLong);
             else if (id == HK_OCR) BeginCapture(CaptureMode.DirectOcr);
             else if (id == HK_TRANSLATE) BeginCapture(CaptureMode.DirectTranslate);
@@ -291,7 +282,7 @@ namespace LitePin
 
                 if (outcome == CaptureOutcome.PinImage && resultBitmap != null)
                 {
-                    ShowPinWindow(resultBitmap, new Point(selectedRect.Left, selectedRect.Top), false, false);
+                    ShowPinWindow(resultBitmap, new Point(selectedRect.Left, selectedRect.Top), false, false, selectedRect);
                     _sessionActive = false;
                     NativeMethods.TrimMemory();
                 }
@@ -475,7 +466,18 @@ namespace LitePin
 
         private void ShowPinWindow(Bitmap image, Point location, bool highlightTextInitially, bool autoTranslateInitially)
         {
-            PinWindowForm pin = new PinWindowForm(image, location, _config, (bmp, loc) => ShowOcrWindow(bmp, loc), highlightTextInitially, autoTranslateInitially);
+            ShowPinWindow(image, location, highlightTextInitially, autoTranslateInitially, null);
+        }
+
+        private void ShowPinWindow(Bitmap image, Point location, bool highlightTextInitially, bool autoTranslateInitially, Rectangle? liveSourceScreenRect)
+        {
+            Action<PinWindowForm, LivePinMode> onConvert = null;
+            if (liveSourceScreenRect.HasValue)
+            {
+                Rectangle sourceRect = liveSourceScreenRect.Value;
+                onConvert = (pinForm, mode) => ConvertPinToLivePin(pinForm, sourceRect, mode);
+            }
+            PinWindowForm pin = new PinWindowForm(image, location, _config, (bmp, loc) => ShowOcrWindow(bmp, loc), highlightTextInitially, autoTranslateInitially, onConvert);
             pin.FormClosed += (s, e) =>
             {
                 _pinWindows.Remove(pin);
@@ -483,6 +485,74 @@ namespace LitePin
             };
             _pinWindows.Add(pin);
             pin.Show();
+        }
+
+        /// <summary>
+        /// Converts a static screenshot pin into a live pin (DWM mirror / input forwarding / reparent interactive).
+        /// Keeps the static pin intact when no valid source window can be located.
+        /// </summary>
+        private void ConvertPinToLivePin(PinWindowForm pin, Rectangle screenRect, LivePinMode mode)
+        {
+            if (pin == null || pin.IsDisposed) return;
+            // Hide the pin first so window probing finds the app window underneath it,
+            // not the pin itself (own-process windows are ignored by FindTopLevelWindowAtPoint).
+            pin.Visible = false;
+            Timer defer = new Timer { Interval = 75 };
+            defer.Tick += (s, e) =>
+            {
+                defer.Stop();
+                defer.Dispose();
+                if (pin.IsDisposed) return;
+
+                IntPtr hwndSrc = FindSourceWindowUnderRect(screenRect);
+                if (hwndSrc == IntPtr.Zero)
+                {
+                    pin.Visible = true;
+                    _trayIcon.ShowBalloonTip(2000, "LitePin 活体贴图", "未检测到目标窗口，无法转为活体贴图。", ToolTipIcon.Warning);
+                    return;
+                }
+
+                NativeMethods.RECT winRect;
+                if (!NativeMethods.GetWindowRect(hwndSrc, out winRect))
+                {
+                    pin.Visible = true;
+                    _trayIcon.ShowBalloonTip(2000, "LitePin 活体贴图", "无法获取目标窗口位置。", ToolTipIcon.Warning);
+                    return;
+                }
+
+                int cropX = Math.Max(0, screenRect.Left - winRect.Left);
+                int cropY = Math.Max(0, screenRect.Top - winRect.Top);
+                int cropR = Math.Min(winRect.Right - winRect.Left, screenRect.Right - winRect.Left);
+                int cropB = Math.Min(winRect.Bottom - winRect.Top, screenRect.Bottom - winRect.Top);
+                int cropW = cropR - cropX;
+                int cropH = cropB - cropY;
+                if (cropW < 16 || cropH < 16)
+                {
+                    pin.Visible = true;
+                    _trayIcon.ShowBalloonTip(2000, "LitePin 活体贴图", "框选区域超出目标窗口范围，无法转为活体贴图。", ToolTipIcon.Warning);
+                    return;
+                }
+
+                Rectangle cropRect = new Rectangle(cropX, cropY, cropW, cropH);
+                Point location = pin.Location;
+                pin.Close();
+
+                LivePinWindowForm livePin = new LivePinWindowForm(
+                    hwndSrc,
+                    cropRect,
+                    location,
+                    (snap, loc) => ShowPinWindow(snap, loc, false, false));
+                livePin.FormClosed += (ls, le) =>
+                {
+                    _livePinWindows.Remove(livePin);
+                    NativeMethods.TrimMemory();
+                };
+                _livePinWindows.Add(livePin);
+                livePin.Show();
+                if (mode != LivePinMode.ThumbnailView) livePin.SetMode(mode);
+                NativeMethods.TrimMemory();
+            };
+            defer.Start();
         }
 
         private void ShowOcrWindow(Bitmap image, Point location)
@@ -566,6 +636,7 @@ namespace LitePin
                 _activeLongForm.Close();
             }
             CloseAllPins();
+            LivePinWindowForm.RestoreAllReparentedWindows();
             RapidOcrClient.Shutdown();
             OcrResultForm[] ocrCopy = _ocrWindows.ToArray();
             for (int i = 0; i < ocrCopy.Length; i++)
